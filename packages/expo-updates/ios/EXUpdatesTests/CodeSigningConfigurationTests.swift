@@ -1,5 +1,6 @@
 //  Copyright (c) 2020 650 Industries, Inc. All rights reserved.
 
+import ExpoStructuredHeaders
 import Testing
 
 @testable import EXUpdates
@@ -97,6 +98,21 @@ struct CodeSigningConfigurationTests {
           return false
         }
         return true
+      }
+    }
+
+    @Test
+    func `throws for non-ASCII keyId`() {
+      let cert = getTestCertificate(TestCertificate.test)
+      #expect(throws: StructuredHeadersError.self) {
+        _ = try CodeSigningConfiguration(
+          embeddedCertificateString: cert,
+          metadata: [
+            CodeSigningMetadataFields.KeyIdFieldKey: "key-é"
+          ],
+          includeManifestResponseCertificateChain: false,
+          allowUnsignedManifests: false
+        )
       }
     }
   }
