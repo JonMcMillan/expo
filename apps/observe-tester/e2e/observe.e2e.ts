@@ -299,7 +299,9 @@ test(
             entry.name === 'expo.navigation.tti' && entry.routeName?.endsWith('/nested/modal')
         )
     );
-    expectRedactedRoute(entries.find(isBlockingTime)!, runId);
+    const blockingTime = entries.find(isBlockingTime)!;
+    expectRedactedRoute(blockingTime, runId);
+    expect(blockingTime.value).toBeGreaterThan(0);
   }
 );
 
@@ -610,7 +612,22 @@ test('Sends an uncaught fatal JS error', { timeout: 270_000 }, async ({ app, dev
   await run(fixture);
   const { sessionId } = await marker(runId);
   await fixture.screen.getByTestId('observe-e2e-fatal').tap();
-  await expect(fixture.screen.getByTestId('observe-e2e-fatal')).not.toBeVisible();
+  const { client, selection } = device.unstable_raw;
+  if (selection.platform === 'ios') {
+    // The device can read application state after a crash, when the UI cannot be inspected.
+    await expect
+      .poll(async () => {
+        const state = await client.command.appState(selection);
+        return state.platform === 'ios' ? state.state : undefined;
+      })
+      .toBe('notRunning');
+  } else {
+    await expect(screen.getByTestId('observe-e2e-fatal')).not.toBeVisible();
+    const closeCrashDialog = screen.getByTestId('android:id/aerr_close');
+    if (await closeCrashDialog.isVisible()) await closeCrashDialog.tap();
+  }
+  await device.closeApp();
+  await app.open();
   await open('restarted');
   await run(fixture);
   const [error] = await errorEntries(sessionId, runId, ['Fatal JS error']);
